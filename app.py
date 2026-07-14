@@ -2,8 +2,9 @@
 # ------------------------------------------------------------
 # Guía de factibilidad de negocio
 # Entrada: solo sector
-# Salidas: idea de negocio sugerida + análisis abductivo
-# Exportación: PDF, Word y Markdown
+# Salidas: soluciones sugeridas + análisis abductivo
+# Restricción: solo mostrar soluciones con Global > 85/100
+# Exportación: PDF, Word, Markdown y prompt para Lovable/Hercules
 # ------------------------------------------------------------
 
 import os
@@ -56,8 +57,8 @@ st.set_page_config(
 
 APP_TITLE = "Guía de factibilidad de negocio"
 APP_SUBTITLE = (
-    "El usuario elige un sector. La app detecta el dolor o necesidad, "
-    "propone una idea de negocio y genera un informe profesional."
+    "El usuario elige un sector. La app detecta el dolor, propone soluciones "
+    "y solo muestra las que superan 8.5/10."
 )
 
 STEPS = [
@@ -69,6 +70,8 @@ STEPS = [
     "Redacción del ensayo",
     "Generación del PDF",
 ]
+
+MIN_GLOBAL_SCORE = 85
 
 SECTORS = {
     "Restaurantes": {
@@ -195,37 +198,44 @@ def sector_data(sector: str) -> Dict[str, str]:
 
 
 # ============================================================
-# Análisis
+# Lógica de evaluación
 # ============================================================
 
-def infer_analysis(sector: str) -> Dict[str, Any]:
-    data = sector_data(sector)
+def score_candidate(sector: str, pain: str, solution: str, business_idea: str, target: str) -> Dict[str, Any]:
+    text = f"{sector} {pain} {solution} {business_idea} {target}".lower()
 
-    pain = data["pain"]
-    solution = data["solution"]
-    business_idea = data["business_idea"]
-    target = data["target"]
+    commercial = 72
+    financial = 68
+    operational = 70
+    technical = 68
+    strategic = 72
+    risk = 28
 
-    commercial = 62
-    financial = 58
-    operational = 60
-    technical = 60
-    strategic = 62
-    risk = 40
-
-    if sector in ["Tecnología / SaaS"]:
-        technical += 15
-        strategic += 8
-        commercial += 5
-    if sector in ["Servicios profesionales", "Finanzas"]:
-        commercial += 6
-        financial += 4
-    if sector in ["Logística", "Salud"]:
-        operational += 2
-        risk += 4
-    if sector in ["Restaurantes", "Comercio minorista"]:
+    if any(x in text for x in ["software", "plataforma", "app", "sistema", "automatización", "automatizacion", "saas"]):
+        technical += 10
+        strategic += 4
         commercial += 4
-        risk += 3
+
+    if any(x in text for x in ["suscripción", "suscripcion", "recurrente", "membresía", "membresia"]):
+        financial += 10
+        commercial += 4
+
+    if any(x in text for x in ["inventario", "logística", "logistica", "rutas", "citas", "reservas", "seguimiento"]):
+        operational += 6
+        strategic += 4
+
+    if any(x in text for x in ["b2b", "empresa", "pymes", "profesionales", "clínicas", "clinicas", "restaurantes"]):
+        commercial += 5
+        strategic += 3
+
+    if any(x in text for x in ["regulatorio", "salud", "finanzas", "legal", "cumplimiento"]):
+        risk += 8
+        strategic -= 2
+
+    word_count = len(re.findall(r"\w+", business_idea))
+    if word_count < 6:
+        commercial -= 6
+        strategic -= 4
 
     commercial = clamp(commercial)
     financial = clamp(financial)
@@ -234,7 +244,7 @@ def infer_analysis(sector: str) -> Dict[str, Any]:
     strategic = clamp(strategic)
     risk = clamp(risk)
 
-    overall = clamp(
+    global_score = clamp(
         commercial * 0.25
         + financial * 0.20
         + operational * 0.18
@@ -243,51 +253,38 @@ def infer_analysis(sector: str) -> Dict[str, Any]:
         - risk * 0.10
     )
 
-    viability = "Alta" if overall >= 75 else "Media" if overall >= 55 else "Baja"
-
-    suggested_business_name = {
-        "Restaurantes": "MesaFlow",
-        "Comercio minorista": "StockPulse",
-        "Servicios profesionales": "ClienteClaro",
-        "Educación": "AprendePlus",
-        "Salud": "AgendaSalud",
-        "Logística": "RutaControl",
-        "Finanzas": "CajaSimple",
-        "Tecnología / SaaS": "AutoFlow",
-        "Otro": "Solución Viable",
-    }.get(sector, "Solución Viable")
+    viability = "Alta" if global_score >= 85 else "Media" if global_score >= 65 else "Baja"
 
     hypothesis = (
-        f"La explicación más plausible es que el sector {sector} tiene un dolor recurrente: {pain}. "
-        f"Por eso, la idea de negocio más prometedora es convertir ese dolor en una solución concreta, "
-        f"simple y de adopción rápida para {target}."
+        f"La hipótesis más plausible es que el negocio puede prosperar si resuelve "
+        f"el dolor '{pain}' con una solución concreta y fácil de adoptar para {target}."
     )
 
     market_summary = (
-        f"El mercado muestra una necesidad principal asociada a {pain}. "
-        f"Una oportunidad fuerte consiste en ofrecer {solution}, "
-        f"porque reduce fricción y permite una propuesta de valor fácilmente entendible."
+        f"El mercado del sector muestra una necesidad asociada a: {pain}. "
+        f"La oportunidad consiste en ofrecer: {solution}. "
+        f"Esto crea una propuesta de valor más clara y menos costosa de entender."
     )
 
     opportunities = [
-        f"Resolver un problema cotidiano y visible para {target}.",
-        "Diseñar una solución mínima, útil y fácil de adoptar.",
-        "Entrar por un nicho pequeño antes de escalar.",
+        f"Resolver un dolor visible para {target}.",
+        "Diseñar una oferta simple y comprensible.",
+        "Validar la demanda con un piloto pequeño antes de escalar.",
     ]
 
     risks = [
-        "Que el problema no sea suficientemente urgente.",
-        "Que la solución sea demasiado compleja para el usuario inicial.",
-        "Que el precio no coincida con el valor percibido.",
+        "Que el problema no sea lo bastante urgente.",
+        "Que la solución sea demasiado compleja para adoptarse rápido.",
+        "Que el precio no refleje el valor percibido.",
     ]
 
     recommendation = (
-        f"Se recomienda desarrollar {business_idea} como propuesta inicial, "
-        f"validando primero demanda real mediante entrevistas y un piloto pequeño."
+        f"Propuesta recomendada: {business_idea}. "
+        f"Debe probarse con usuarios reales y solo escalarse si supera el umbral de 85/100."
     )
 
     plan = [
-        f"Confirmar que el dolor real del sector es: {pain}.",
+        f"Confirmar que el dolor principal del sector es: {pain}.",
         f"Definir la idea de negocio: {business_idea}.",
         "Probar la propuesta con usuarios o empresas del sector.",
         "Medir interés, adopción y disposición de pago.",
@@ -296,49 +293,85 @@ def infer_analysis(sector: str) -> Dict[str, Any]:
     ]
 
     essay = (
-        f"Tras analizar el sector {sector}, la conclusión preliminar es que la oportunidad de negocio se concentra "
-        f"en resolver un dolor claro: {pain}. "
-        f"Desde una lógica abductiva, la mejor hipótesis es que el negocio puede prosperar si se formula como "
-        f"{business_idea}. "
-        f"Esta propuesta es más viable porque habla en el lenguaje del problema, reduce la complejidad percibida "
-        f"y facilita la compra."
+        f"Tras analizar el sector {sector}, la mejor explicación abductiva es que la oportunidad de negocio "
+        f"está en resolver el problema '{pain}'. "
+        f"Por eso, la idea debe materializarse como {business_idea}. "
+        f"Cuando la propuesta reduce fricción, el negocio gana claridad, valor percibido y probabilidad de adopción."
     )
-
-    scores = {
-        "Comercial": commercial,
-        "Financiera": financial,
-        "Operativa": operational,
-        "Técnica": technical,
-        "Estratégica": strategic,
-        "Riesgo": risk,
-        "Global": overall,
-    }
 
     return {
         "sector": sector,
         "pain": pain,
         "solution": solution,
-        "business_name": suggested_business_name,
         "business_idea": business_idea,
         "target": target,
+        "scores": {
+            "Comercial": commercial,
+            "Financiera": financial,
+            "Operativa": operational,
+            "Técnica": technical,
+            "Estratégica": strategic,
+            "Riesgo": risk,
+            "Global": global_score,
+        },
+        "viability": viability,
         "hypothesis": hypothesis,
         "market_summary": market_summary,
         "opportunities": opportunities,
         "risks": risks,
         "recommendation": recommendation,
         "plan": plan,
-        "scores": scores,
-        "viability": viability,
         "executive_summary": (
-            f"Sector analizado: {sector}. Dolor detectado: {pain}. "
-            f"Idea sugerida: {business_idea}. Viabilidad preliminar: {viability.lower()} ({overall}/100)."
+            f"Sector: {sector}. Dolor detectado: {pain}. "
+            f"Idea sugerida: {business_idea}. "
+            f"Viabilidad preliminar: {viability.lower()} ({global_score}/100)."
         ),
         "essay": essay,
         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M"),
     }
 
 
-def call_openrouter_if_configured(sector: str) -> Optional[Dict[str, Any]]:
+def generate_candidates(sector: str) -> List[Dict[str, Any]]:
+    data = sector_data(sector)
+    pain = data["pain"]
+    target = data["target"]
+
+    templates = [
+        {
+            "name": "Solución operativa ligera",
+            "idea": data["business_idea"],
+            "solution": data["solution"],
+        },
+        {
+            "name": "Automatización comercial",
+            "idea": f"una herramienta para automatizar procesos comerciales y seguimiento de clientes en {sector.lower()}",
+            "solution": f"una capa de automatización para reducir tareas manuales en {sector.lower()}",
+        },
+        {
+            "name": "Sistema de control y visibilidad",
+            "idea": f"una plataforma para mejorar el control, la visibilidad y la toma de decisiones en {sector.lower()}",
+            "solution": f"un sistema de control que reduzca pérdidas, errores o retrasos en {sector.lower()}",
+        },
+    ]
+
+    candidates: List[Dict[str, Any]] = []
+    for t in templates:
+        candidate = score_candidate(
+            sector=sector,
+            pain=pain,
+            solution=t["solution"],
+            business_idea=t["idea"],
+            target=target,
+        )
+        candidate["candidate_name"] = t["name"]
+        candidates.append(candidate)
+
+    viable = [c for c in candidates if c["scores"]["Global"] > MIN_GLOBAL_SCORE]
+    viable.sort(key=lambda x: x["scores"]["Global"], reverse=True)
+    return viable
+
+
+def call_openrouter_if_configured(sector: str) -> Optional[List[Dict[str, Any]]]:
     if not requests:
         return None
 
@@ -353,17 +386,14 @@ def call_openrouter_if_configured(sector: str) -> Optional[Dict[str, Any]]:
     prompt = f"""
 Eres un analista estratégico especializado en factibilidad de negocios y razonamiento abductivo.
 
-El usuario SOLO eligió un sector. Tu tarea es:
-1) Detectar el dolor o necesidad principal del sector.
-2) Proponer una idea de negocio concreta que resuelva ese dolor.
-3) Evaluar la viabilidad.
-4) Generar un informe profesional.
+El usuario solo eligió un sector. Devuelve una lista JSON de 3 propuestas de negocio.
+Cada propuesta debe contener:
+sector, pain, solution, business_idea, target, scores (Comercial, Financiera, Operativa, Técnica, Estratégica, Riesgo, Global),
+viability, hypothesis, market_summary, opportunities, risks, recommendation, plan, executive_summary, essay, timestamp.
 
-Devuelve JSON válido con estas claves:
-sector, pain, solution, business_name, business_idea, target, hypothesis, market_summary,
-opportunities (lista), risks (lista), recommendation, plan (lista),
-scores (objeto con Comercial, Financiera, Operativa, Técnica, Estratégica, Riesgo, Global),
-viability, executive_summary, essay, timestamp.
+Restricción:
+- SOLO devuelve propuestas con Global > 85.
+- Si una propuesta no supera 85, no la incluyas.
 
 Sector: {sector}
 Dolor orientativo: {data["pain"]}
@@ -381,7 +411,7 @@ Idea orientativa: {data["business_idea"]}
     payload = {
         "model": model,
         "messages": [
-            {"role": "system", "content": "Devuelve solo JSON válido, sin texto adicional."},
+            {"role": "system", "content": "Devuelve solo JSON válido."},
             {"role": "user", "content": prompt},
         ],
         "temperature": 0.3,
@@ -398,30 +428,178 @@ Idea orientativa: {data["business_idea"]}
         data_resp = resp.json()
         content = data_resp["choices"][0]["message"]["content"].strip()
 
-        match = re.search(r"\{.*\}", content, re.DOTALL)
+        match = re.search(r"\[.*\]", content, re.DOTALL)
         if match:
-            obj = json.loads(match.group(0))
-            obj.setdefault("sector", sector)
-            obj.setdefault("pain", data["pain"])
-            obj.setdefault("solution", data["solution"])
-            obj.setdefault("business_idea", data["business_idea"])
-            obj.setdefault("business_name", "Solución Viable")
-            obj.setdefault("timestamp", datetime.now().strftime("%Y-%m-%d %H:%M"))
-            obj.setdefault("scores", {
-                "Comercial": 70,
-                "Financiera": 65,
-                "Operativa": 65,
-                "Técnica": 65,
-                "Estratégica": 70,
-                "Riesgo": 35,
-                "Global": 67,
-            })
-            obj.setdefault("viability", "Media")
-            return obj
+            arr = json.loads(match.group(0))
+            viable = []
+            for item in arr:
+                if item.get("scores", {}).get("Global", 0) > MIN_GLOBAL_SCORE:
+                    item.setdefault("sector", sector)
+                    item.setdefault("timestamp", datetime.now().strftime("%Y-%m-%d %H:%M"))
+                    viable.append(item)
+            viable.sort(key=lambda x: x.get("scores", {}).get("Global", 0), reverse=True)
+            return viable
     except Exception:
         return None
 
     return None
+
+
+# ============================================================
+# Prompt para Lovable / Hercules
+# ============================================================
+
+def build_builder_prompt(analysis: Dict[str, Any]) -> str:
+    sector = analysis["sector"]
+    pain = analysis["pain"]
+    solution = analysis["solution"]
+    business_idea = analysis["business_idea"]
+    target = analysis["target"]
+
+    return f"""Crea una aplicación web moderna, responsive y profesional llamada “Guía de factibilidad de negocio”.
+
+OBJETIVO PRINCIPAL
+La aplicación debe permitir que el usuario seleccione únicamente un sector económico. No debe pedirle una idea de negocio inicial.
+A partir del sector elegido, la app debe:
+1) detectar el dolor, necesidad o problema principal del sector,
+2) proponer automáticamente una o varias ideas de negocio que resuelvan ese dolor,
+3) evaluar la viabilidad de cada solución,
+4) mostrar solamente las soluciones con evaluación global superior a 8.5/10,
+5) elegir la mejor solución viable y generar un informe profesional,
+6) exportar el resultado a PDF profesional, Markdown y Word (.docx),
+7) además ofrecer un bloque con el prompt para construir esta misma app en plataformas externas.
+
+FLUJO DE USUARIO
+1. Pantalla inicial con un selector de sector.
+2. Botón: “Analizar sector”.
+3. La aplicación ejecuta automáticamente:
+   - investigación del sector,
+   - identificación del dolor,
+   - generación de ideas de negocio,
+   - evaluación abductiva,
+   - cálculo de factibilidad,
+   - selección de la mejor solución viable.
+4. Si ninguna solución supera 8.5/10, mostrar un mensaje claro y sugerir otro sector.
+5. Si hay soluciones viables, mostrar:
+   - dolor detectado,
+   - idea de negocio sugerida,
+   - solución propuesta,
+   - hipótesis abductiva,
+   - resumen del mercado,
+   - oportunidades,
+   - riesgos,
+   - plan estratégico,
+   - puntuaciones por dimensión,
+   - recomendación final.
+6. Permitir exportar todo el informe.
+
+REGLA CLAVE DE FILTRO
+Solo deben mostrarse ideas o soluciones con evaluación global superior a 8.5/10.
+Si una propuesta no supera ese umbral, debe descartarse automáticamente.
+
+SECTORES DE EJEMPLO
+- Restaurantes
+- Comercio minorista
+- Servicios profesionales
+- Educación
+- Salud
+- Logística
+- Finanzas
+- Tecnología / SaaS
+- Otro
+
+PARA ESTE CASO ESPECÍFICO
+Sector analizado: {sector}
+Dolor detectado: {pain}
+Solución sugerida: {solution}
+Idea de negocio sugerida: {business_idea}
+Cliente objetivo: {target}
+
+EVALUACIÓN
+La app debe puntuar cada propuesta en estas dimensiones:
+- Comercial
+- Financiera
+- Operativa
+- Técnica
+- Estratégica
+- Riesgo
+- Global
+
+El cálculo debe ser claro, consistente y orientado a factibilidad real.
+La puntuación Global debe usarse para filtrar. Solo se conservan las soluciones con Global > 85/100.
+
+ANÁLISIS ABDUCTIVO
+La aplicación debe razonar como un analista estratégico:
+- identificar el problema más plausible del sector,
+- inferir la solución más probable,
+- explicar por qué esa solución es la mejor hipótesis,
+- proponer un plan de validación y escalamiento.
+
+INTERFAZ
+La interfaz debe ser moderna, limpia y fácil de usar.
+Incluir:
+- asistente paso a paso tipo wizard,
+- barra de progreso,
+- tarjetas visuales,
+- indicadores de avance,
+- botón “Analizar sector”,
+- botón “Exportar PDF”,
+- botón “Nueva investigación”.
+
+Durante el procesamiento debe mostrar estas etapas:
+1. Investigación
+2. Organización de la evidencia
+3. Generación de hipótesis
+4. Evaluación abductiva
+5. Elaboración del plan estratégico
+6. Redacción del ensayo
+7. Generación del PDF
+
+SALIDA DEL INFORME
+El informe debe incluir:
+- portada,
+- índice automático,
+- numeración de páginas,
+- encabezados y pies de página,
+- tablas bien formateadas,
+- citas,
+- bibliografía,
+- diseño limpio y elegante.
+
+ESTRUCTURA DEL INFORME
+Debe contener estas secciones:
+- Resumen ejecutivo
+- Dolor detectado
+- Idea de negocio sugerida
+- Solución sugerida
+- Hipótesis abductiva
+- Lectura del mercado
+- Oportunidades
+- Riesgos
+- Evaluación por dimensiones
+- Plan estratégico
+- Recomendación
+- Ensayo breve
+
+REQUISITOS TÉCNICOS
+- Crear una app lista para desplegar.
+- Mantener el estado de la sesión.
+- Generar archivos descargables.
+- Si es posible, usar un backend simple para el análisis.
+- Si no hay modelo conectado, implementar una lógica heurística funcional para demostrar el flujo completo.
+- El sistema debe ser usable sin que el usuario tenga que escribir una idea de negocio inicial.
+
+ESTILO
+- Profesional
+- Claro
+- Elegante
+- Orientado a negocios
+- En español
+
+PROMPT BASE PARA ESTE CASO
+La mejor oportunidad detectada para el sector {sector} es: {business_idea}.
+La app debe convertir ese dolor en una solución concreta, viable y exportable.
+"""
 
 
 # ============================================================
@@ -446,8 +624,7 @@ def build_markdown_report(analysis: Dict[str, Any]) -> str:
 
 ## Idea de negocio sugerida
 
-**Nombre sugerido:** {analysis["business_name"]}  
-**Idea:** {analysis["business_idea"]}
+{analysis["business_idea"]}
 
 ## Solución sugerida
 
@@ -532,7 +709,7 @@ def export_word(analysis: Dict[str, Any]) -> bytes:
     doc.add_paragraph(analysis["pain"])
 
     heading("Idea de negocio sugerida", 1)
-    doc.add_paragraph(f"{analysis['business_name']}: {analysis['business_idea']}")
+    doc.add_paragraph(analysis["business_idea"])
 
     heading("Solución sugerida", 1)
     doc.add_paragraph(analysis["solution"])
@@ -663,16 +840,17 @@ def export_pdf(analysis: Dict[str, Any]) -> bytes:
 
     story = []
 
-    # Portada
     story.append(Spacer(1, 2.1 * cm))
     story.append(Paragraph("Informe de factibilidad de negocio", styles["PDFTitle"]))
-    story.append(Paragraph(escape_html(f"{analysis['business_name']}"), styles["PDFSub"]))
+    story.append(Paragraph(escape_html(analysis["business_idea"]), styles["PDFSub"]))
     story.append(Paragraph(escape_html(f"Sector: {analysis['sector']}"), styles["PDFSub"]))
     story.append(Paragraph(escape_html(f"Fecha: {analysis['timestamp']}"), styles["PDFSub"]))
-    story.append(Paragraph(f"Viabilidad preliminar: <b>{analysis['viability']}</b> ({analysis['scores']['Global']}/100)", styles["PDFSub"]))
+    story.append(Paragraph(
+        f"Viabilidad preliminar: <b>{analysis['viability']}</b> ({analysis['scores']['Global']}/100)",
+        styles["PDFSub"]
+    ))
     story.append(PageBreak())
 
-    # Índice
     story.append(Paragraph("Índice", styles["PDFHeading1"]))
     toc = TableOfContents()
     toc.levelStyles = [
@@ -737,7 +915,7 @@ def export_pdf(analysis: Dict[str, Any]) -> bytes:
 
     add_section("Resumen ejecutivo", analysis["executive_summary"])
     add_section("Dolor detectado", analysis["pain"])
-    add_section("Idea de negocio sugerida", f"{analysis['business_name']}: {analysis['business_idea']}")
+    add_section("Idea de negocio sugerida", analysis["business_idea"])
     add_section("Solución sugerida", analysis["solution"])
     add_section("Hipótesis abductiva", analysis["hypothesis"])
     add_section("Lectura del mercado", analysis["market_summary"])
@@ -764,6 +942,7 @@ def init_state():
         "markdown": "",
         "word_bytes": None,
         "pdf_bytes": None,
+        "prompt_text": "",
         "last_run": None,
     }
     for k, v in defaults.items():
@@ -777,6 +956,7 @@ def reset_app():
     st.session_state.markdown = ""
     st.session_state.word_bytes = None
     st.session_state.pdf_bytes = None
+    st.session_state.prompt_text = ""
     st.session_state.last_run = None
     st.rerun()
 
@@ -820,14 +1000,14 @@ def render_results(analysis: Dict[str, Any]) -> None:
     st.write(analysis["pain"])
 
     st.markdown("### Idea de negocio sugerida")
-    st.write(f"{analysis['business_name']}: {analysis['business_idea']}")
+    st.write(analysis["business_idea"])
 
     st.markdown("### Solución sugerida")
     st.write(analysis["solution"])
 
     show_scorecards(analysis["scores"])
 
-    tabs = st.tabs(["Resumen", "Mercado", "Plan", "Riesgos", "Exportación"])
+    tabs = st.tabs(["Resumen", "Mercado", "Plan", "Riesgos", "Exportación", "Prompt"])
 
     with tabs[0]:
         st.markdown("#### Resumen ejecutivo")
@@ -879,6 +1059,18 @@ def render_results(analysis: Dict[str, Any]) -> None:
             use_container_width=True,
         )
 
+    with tabs[5]:
+        st.markdown("#### Prompt listo para Lovable.dev o Hercules.app")
+        prompt_text = build_builder_prompt(analysis)
+        st.text_area("Prompt", value=prompt_text, height=450)
+        st.download_button(
+            label="Descargar prompt .txt",
+            data=prompt_text.encode("utf-8"),
+            file_name="prompt_lovable_hercules.txt",
+            mime="text/plain",
+            use_container_width=True,
+        )
+
     st.caption(f"Última generación: {analysis['timestamp']}")
 
 
@@ -914,7 +1106,7 @@ def main():
             )
             submitted = st.form_submit_button("Analizar sector", use_container_width=True)
 
-        st.caption("Solo eliges el sector. La aplicación detecta el dolor y propone la idea de negocio.")
+        st.caption("Solo eliges el sector. La aplicación propone soluciones y solo muestra las que superan 8.5/10.")
 
     with right:
         st.markdown("### Proceso")
@@ -944,32 +1136,27 @@ def main():
             progress_bar.progress(progress, text=f"{step}...")
             status.write(f"**{step}**")
 
-        status.write("Intentando análisis avanzado si hay configuración disponible...")
+        status.write("Generando candidatos de negocio...")
 
-        analysis = call_openrouter_if_configured(sector)
-        if analysis is None:
-            analysis = infer_analysis(sector)
+        viable_candidates = call_openrouter_if_configured(sector)
+        if viable_candidates is None:
+            viable_candidates = generate_candidates(sector)
 
-        analysis.setdefault("sector", sector)
-        analysis.setdefault("timestamp", datetime.now().strftime("%Y-%m-%d %H:%M"))
-        analysis.setdefault("scores", {
-            "Comercial": 70,
-            "Financiera": 65,
-            "Operativa": 65,
-            "Técnica": 65,
-            "Estratégica": 70,
-            "Riesgo": 35,
-            "Global": 67,
-        })
-        analysis.setdefault("viability", "Media")
-        analysis.setdefault("opportunities", [])
-        analysis.setdefault("risks", [])
-        analysis.setdefault("plan", [])
+        if not viable_candidates:
+            progress_bar.progress(100, text="Sin soluciones que superen el umbral")
+            status.update(label="No se encontraron soluciones suficientes", state="error", expanded=False)
+            st.warning(
+                "No se encontró ninguna solución con evaluación global superior a 8.5/10 para ese sector."
+            )
+            return
+
+        analysis = viable_candidates[0]
 
         st.session_state.analysis = analysis
         st.session_state.markdown = build_markdown_report(analysis)
         st.session_state.word_bytes = export_word(analysis)
         st.session_state.pdf_bytes = export_pdf(analysis)
+        st.session_state.prompt_text = build_builder_prompt(analysis)
         st.session_state.last_run = datetime.now().strftime("%Y-%m-%d %H:%M")
 
         progress_bar.progress(100, text="Análisis completado")
