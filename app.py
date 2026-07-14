@@ -16,14 +16,12 @@ from typing import Dict, Any, Optional, List
 
 import streamlit as st
 
-# Word
 from docx import Document
 from docx.shared import Pt
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
-# PDF
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -456,31 +454,32 @@ def build_builder_prompt(analysis: Dict[str, Any]) -> str:
     business_idea = analysis["business_idea"]
     target = analysis["target"]
 
-    return f"""Crea una aplicación web moderna, responsive y profesional llamada “Guía de factibilidad de negocio”.
+    return f"""
+Crea una aplicación web moderna, responsive y profesional para evaluar y proponer una idea de negocio a partir de un sector económico.
 
-OBJETIVO PRINCIPAL
-La aplicación debe permitir que el usuario seleccione únicamente un sector económico. No debe pedirle una idea de negocio inicial.
+OBJETIVO
+La aplicación debe permitir que el usuario seleccione únicamente un sector económico.
 A partir del sector elegido, la app debe:
-1) detectar el dolor, necesidad o problema principal del sector,
-2) proponer automáticamente una o varias ideas de negocio que resuelvan ese dolor,
-3) evaluar la viabilidad de cada solución,
-4) mostrar solamente las soluciones con evaluación global superior a 8.5/10,
-5) elegir la mejor solución viable y generar un informe profesional,
-6) exportar el resultado a PDF profesional, Markdown y Word (.docx),
-7) además ofrecer un bloque con el prompt para construir esta misma app en plataformas externas.
+1. detectar el dolor, necesidad o problema principal del sector,
+2. proponer automáticamente una idea de negocio concreta,
+3. evaluar la viabilidad de la idea,
+4. mostrar solo las soluciones con evaluación global superior a 8.5/10,
+5. generar un informe profesional exportable a PDF, Markdown y Word.
+
+SECTOR BASE
+- Sector: {sector}
+- Dolor detectado: {pain}
+- Solución sugerida: {solution}
+- Idea de negocio sugerida: {business_idea}
+- Cliente objetivo: {target}
 
 FLUJO DE USUARIO
-1. Pantalla inicial con un selector de sector.
+1. Pantalla inicial con selector de sector.
 2. Botón: “Analizar sector”.
-3. La aplicación ejecuta automáticamente:
-   - investigación del sector,
-   - identificación del dolor,
-   - generación de ideas de negocio,
-   - evaluación abductiva,
-   - cálculo de factibilidad,
-   - selección de la mejor solución viable.
-4. Si ninguna solución supera 8.5/10, mostrar un mensaje claro y sugerir otro sector.
-5. Si hay soluciones viables, mostrar:
+3. La app analiza el sector y genera propuestas de negocio.
+4. La app filtra y muestra solo las propuestas con Global > 85/100.
+5. Si no hay propuestas viables, muestra un mensaje claro y sugiere probar otro sector.
+6. Si hay propuestas viables, muestra:
    - dolor detectado,
    - idea de negocio sugerida,
    - solución propuesta,
@@ -491,32 +490,14 @@ FLUJO DE USUARIO
    - plan estratégico,
    - puntuaciones por dimensión,
    - recomendación final.
-6. Permitir exportar todo el informe.
+7. Permitir exportar el resultado final.
 
-REGLA CLAVE DE FILTRO
-Solo deben mostrarse ideas o soluciones con evaluación global superior a 8.5/10.
-Si una propuesta no supera ese umbral, debe descartarse automáticamente.
-
-SECTORES DE EJEMPLO
-- Restaurantes
-- Comercio minorista
-- Servicios profesionales
-- Educación
-- Salud
-- Logística
-- Finanzas
-- Tecnología / SaaS
-- Otro
-
-PARA ESTE CASO ESPECÍFICO
-Sector analizado: {sector}
-Dolor detectado: {pain}
-Solución sugerida: {solution}
-Idea de negocio sugerida: {business_idea}
-Cliente objetivo: {target}
+REGLA DE FILTRO
+Solo se muestran soluciones con evaluación global superior a 8.5/10.
+Las demás deben descartarse automáticamente.
 
 EVALUACIÓN
-La app debe puntuar cada propuesta en estas dimensiones:
+La aplicación debe puntuar cada propuesta en estas dimensiones:
 - Comercial
 - Financiera
 - Operativa
@@ -525,19 +506,23 @@ La app debe puntuar cada propuesta en estas dimensiones:
 - Riesgo
 - Global
 
-El cálculo debe ser claro, consistente y orientado a factibilidad real.
-La puntuación Global debe usarse para filtrar. Solo se conservan las soluciones con Global > 85/100.
+La puntuación Global debe usarse para decidir si una propuesta se muestra o no.
 
 ANÁLISIS ABDUCTIVO
-La aplicación debe razonar como un analista estratégico:
+La aplicación debe:
 - identificar el problema más plausible del sector,
 - inferir la solución más probable,
 - explicar por qué esa solución es la mejor hipótesis,
 - proponer un plan de validación y escalamiento.
 
 INTERFAZ
-La interfaz debe ser moderna, limpia y fácil de usar.
-Incluir:
+La interfaz debe ser:
+- moderna,
+- limpia,
+- intuitiva,
+- profesional.
+
+Debe incluir:
 - asistente paso a paso tipo wizard,
 - barra de progreso,
 - tarjetas visuales,
@@ -546,13 +531,14 @@ Incluir:
 - botón “Exportar PDF”,
 - botón “Nueva investigación”.
 
-Durante el procesamiento debe mostrar estas etapas:
+PROCESAMIENTO
+Mostrar estas etapas:
 1. Investigación
 2. Organización de la evidencia
 3. Generación de hipótesis
 4. Evaluación abductiva
 5. Elaboración del plan estratégico
-6. Redacción del ensayo
+6. Redacción del informe
 7. Generación del PDF
 
 SALIDA DEL INFORME
@@ -566,8 +552,7 @@ El informe debe incluir:
 - bibliografía,
 - diseño limpio y elegante.
 
-ESTRUCTURA DEL INFORME
-Debe contener estas secciones:
+SECCIONES DEL INFORME
 - Resumen ejecutivo
 - Dolor detectado
 - Idea de negocio sugerida
@@ -581,25 +566,13 @@ Debe contener estas secciones:
 - Recomendación
 - Ensayo breve
 
-REQUISITOS TÉCNICOS
-- Crear una app lista para desplegar.
-- Mantener el estado de la sesión.
-- Generar archivos descargables.
-- Si es posible, usar un backend simple para el análisis.
-- Si no hay modelo conectado, implementar una lógica heurística funcional para demostrar el flujo completo.
-- El sistema debe ser usable sin que el usuario tenga que escribir una idea de negocio inicial.
-
 ESTILO
 - Profesional
 - Claro
 - Elegante
 - Orientado a negocios
 - En español
-
-PROMPT BASE PARA ESTE CASO
-La mejor oportunidad detectada para el sector {sector} es: {business_idea}.
-La app debe convertir ese dolor en una solución concreta, viable y exportable.
-"""
+""".strip()
 
 
 # ============================================================
@@ -1060,9 +1033,9 @@ def render_results(analysis: Dict[str, Any]) -> None:
         )
 
     with tabs[5]:
-        st.markdown("#### Prompt listo para Lovable.dev o Hercules.app")
+        st.markdown("#### Prompt para Lovable.dev o Hercules.app")
         prompt_text = build_builder_prompt(analysis)
-        st.text_area("Prompt", value=prompt_text, height=450)
+        st.text_area("Copia este prompt", value=prompt_text, height=450)
         st.download_button(
             label="Descargar prompt .txt",
             data=prompt_text.encode("utf-8"),
@@ -1145,9 +1118,7 @@ def main():
         if not viable_candidates:
             progress_bar.progress(100, text="Sin soluciones que superen el umbral")
             status.update(label="No se encontraron soluciones suficientes", state="error", expanded=False)
-            st.warning(
-                "No se encontró ninguna solución con evaluación global superior a 8.5/10 para ese sector."
-            )
+            st.warning("No se encontró ninguna solución con evaluación global superior a 8.5/10 para ese sector.")
             return
 
         analysis = viable_candidates[0]
